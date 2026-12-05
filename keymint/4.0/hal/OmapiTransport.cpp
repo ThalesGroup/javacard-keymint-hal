@@ -167,6 +167,8 @@ bool OmapiTransport::internalTransmitApdu(
             res = session->isClosed(&result);
             if (!res.isOk()) {
                 LOG(ERROR) << "isClosed error: " << res.getMessage();
+                session->close();
+                session = nullptr;
                 return false;
             }
         }
@@ -174,6 +176,7 @@ bool OmapiTransport::internalTransmitApdu(
             res = reader->openSession(&session);
             if (!res.isOk()) {
                 LOG(ERROR) << "openSession error: " << res.getMessage();
+                session = nullptr;
                 return false;
             }
             if (session == nullptr) {
@@ -187,6 +190,10 @@ bool OmapiTransport::internalTransmitApdu(
             res = channel->isClosed(&result);
             if (!res.isOk()) {
                 LOG(ERROR) << "isClosed error: " << res.getMessage();
+                channel->close();
+                channel = nullptr;
+                session->close();
+                session = nullptr;
                 return false;
             }
         }
@@ -198,10 +205,14 @@ bool OmapiTransport::internalTransmitApdu(
             res = session->openLogicalChannel(aid, 0x00, mSEListener, &channel);
             if (!res.isOk()) {
                 LOG(ERROR) << "openLogicalChannel error: " << res.getMessage();
+                session->close();
+                session = nullptr;
                 return false;
             }
             if (channel == nullptr) {
                 LOG(ERROR) << "Could not open channel null";
+                session->close();
+                session = nullptr;
                 return false;
             }
         }
@@ -210,6 +221,10 @@ bool OmapiTransport::internalTransmitApdu(
         res = channel->getSelectResponse(&selectResponse);
         if (!res.isOk()) {
             LOG(ERROR) << "getSelectResponse error: " << res.getMessage();
+            channel->close();
+            channel = nullptr;
+            session->close();
+            session = nullptr;
             return false;
         }
 
@@ -218,6 +233,10 @@ bool OmapiTransport::internalTransmitApdu(
             || ((selectResponse[selectResponse.size() -2] & 0xFF) != 0x90))
         {
             LOG(ERROR) << "Failed to select the Applet.";
+            channel->close();
+            channel = nullptr;
+            session->close();
+            session = nullptr;
             return false;
         }
 
@@ -243,6 +262,10 @@ bool OmapiTransport::internalTransmitApdu(
 
         if (!res.isOk()) {
             LOG(ERROR) << "transmit error: " << res.getMessage();
+            channel->close();
+            channel = nullptr;
+            session->close();
+            session = nullptr;
             return false;
         }
 
@@ -268,7 +291,6 @@ keymaster_error_t OmapiTransport::sendData(const vector<uint8_t>& inData, vector
         auto res = initialize();
         if (res != KM_ERROR_OK) {
             LOG(ERROR) << "Failed to send data, initialization not completed";
-            closeConnection();
             return res;
         }
     }
@@ -280,7 +302,7 @@ keymaster_error_t OmapiTransport::sendData(const vector<uint8_t>& inData, vector
                 closeConnection();
             return KM_ERROR_OK;
         } else {
-            closeConnection();
+            LOG(ERROR) << "SE call failed";
             return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
         }
     } else {

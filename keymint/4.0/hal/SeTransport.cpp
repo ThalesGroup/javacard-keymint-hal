@@ -208,11 +208,12 @@ bool SeTransport::internalTransmitApdu(
                 return false;
             }
             channel_number = logical_channel_response.channelNumber;
-            channelOpenned = true;
             LOG(DEBUG) << "openLogicalChannel: channel=" << channel_number;
 
             if (logical_channel_response.selectResponse.empty()) {
                 LOG(ERROR) << "logical_channel_response.selectResponse == nullptr ";
+                se->closeChannel(channel_number);
+                channel_number = 0;
                 return false;
             }
 
@@ -221,8 +222,11 @@ bool SeTransport::internalTransmitApdu(
                 || ((logical_channel_response.selectResponse[logical_channel_response.selectResponse.size() -2] & 0xFF) != 0x90))
             {
                 LOG(ERROR) << "Failed to select the Applet.";
+                se->closeChannel(channel_number);
+                channel_number = 0;
                 return false;
             }
+            channelOpenned = true;
         }
 
         // Rewrite CLA byte per ISO 7816-4: clear channel bits first, then encode.
@@ -267,6 +271,12 @@ bool SeTransport::internalTransmitApdu(
 
         if (!res.isOk()) {
             LOG(ERROR) << "transmit error: " << res.getMessage();
+            if (channelOpenned && channel_number != 0) {
+                if (!se->closeChannel(channel_number).isOk())
+                    LOG(WARNING) << "Unable to close channel after transmit error";
+                channel_number = 0;
+                channelOpenned = false;
+            }
             return false;
         }
 
@@ -309,7 +319,6 @@ keymaster_error_t SeTransport::_sendData(const vector<uint8_t>& inData, vector<u
         auto res = initialize();
         if (res != KM_ERROR_OK) {
             LOG(ERROR) << "Failed to send data, initialization not completed";
-            _closeConnection();
             return res;
         }
     }
@@ -321,7 +330,7 @@ keymaster_error_t SeTransport::_sendData(const vector<uint8_t>& inData, vector<u
                 _closeConnection();
             return KM_ERROR_OK;
         } else {
-            _closeConnection();
+            LOG(ERROR) << "SE call failed";
             return KM_ERROR_SECURE_HW_COMMUNICATION_FAILED;
         }
     } else {
