@@ -20,6 +20,7 @@
 #include <mutex>
 
 #include <android/binder_manager.h>
+#include <android/binder_auto_utils.h>
 
 #include "ITransport.h"
 
@@ -71,6 +72,7 @@ class OmapiTransport : public ITransport {
     internalTransmitApdu(std::shared_ptr<aidl::android::se::omapi::ISecureElementReader> reader,
                          std::vector<uint8_t> apdu, std::vector<uint8_t>& transmitResponse);
     std::mutex connectionMutex;
+    ::ndk::ScopedAIBinder_DeathRecipient deathRecipient_;
 #ifdef ENABLE_SESSION_TIMEOUT
     Timer omapiSessionTimer;
     int sessionCount = 0;

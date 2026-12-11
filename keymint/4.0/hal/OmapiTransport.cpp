@@ -134,7 +134,16 @@ keymaster_error_t OmapiTransport::initialize() {
 
         // All checks passed - initialization successful
         LOG(INFO) << "SE initialization successful";
-        
+
+        deathRecipient_ = ::ndk::ScopedAIBinder_DeathRecipient(
+            AIBinder_DeathRecipient_new([](void* cookie) {
+                auto* self = static_cast<OmapiTransport*>(cookie);
+                LOG(ERROR) << "OMAPI service binder died, clearing SE instance";
+                self->tryCloseConnection();
+            })
+        );
+        AIBinder_linkToDeath(omapiSeService->asBinder().get(), deathRecipient_.get(), this);
+
         #ifdef ENABLE_SESSION_TIMEOUT
             omapiSessionTimer.init(this);
         #endif
@@ -337,7 +346,10 @@ keymaster_error_t OmapiTransport::closeConnection() {
         session = nullptr;
         eSEReader = nullptr;
         // Then release SE Service
-        omapiSeService = nullptr;
+        if (omapiSeService != nullptr) {
+            AIBinder_unlinkToDeath(omapiSeService->asBinder().get(), deathRecipient_.get(), this);
+            omapiSeService = nullptr;
+        }
         return KM_ERROR_OK;
     });
     return result.get();
