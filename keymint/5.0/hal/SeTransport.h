@@ -16,6 +16,7 @@
 #include <mutex>
 
 #include <android/binder_manager.h>
+#include <android/binder_auto_utils.h>
 
 #include "ITransport.h"
 #include <aidl/android/hardware/secure_element/BnSecureElementCallback.h>
@@ -80,6 +81,7 @@ class SeTransport : public ITransport {
     bool _isConnected();
     std::mutex connectionMutex;
     std::mutex timerMutex;
+    ::ndk::ScopedAIBinder_DeathRecipient deathRecipient_;
 #ifdef ENABLE_SESSION_TIMEOUT
     Timer sessionTimer;
     int sessionCount = 0;

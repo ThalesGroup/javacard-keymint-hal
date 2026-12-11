@@ -162,6 +162,15 @@ keymaster_error_t SeTransport::initialize() {
         return static_cast<keymaster_error_t>(KM_ERROR_HARDWARE_TYPE_UNAVAILABLE);
     }
 
+    deathRecipient_ = ::ndk::ScopedAIBinder_DeathRecipient(
+        AIBinder_DeathRecipient_new([](void* cookie) {
+            auto* self = static_cast<SeTransport*>(cookie);
+            LOG(ERROR) << "SE HAL binder died, clearing SE instance";
+            self->tryCloseConnection();
+        })
+    );
+    AIBinder_linkToDeath(secure_element->asBinder().get(), deathRecipient_.get(), this);
+
     return KM_ERROR_OK;
 }
 
@@ -369,6 +378,7 @@ keymaster_error_t SeTransport::_closeConnection() {
     std::future<keymaster_error_t> result = std::async(std::launch::async, [this]() {
         LOG(DEBUG) << "Closing all connections";
         if (secure_element != nullptr) {
+            AIBinder_unlinkToDeath(secure_element->asBinder().get(), deathRecipient_.get(), this);
             if (channel_number != 0) {
                 LOG(DEBUG) << "closeChannel: channel=" << channel_number;
                 if( !secure_element->closeChannel(channel_number).isOk() )
